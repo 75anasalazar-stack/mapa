@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mapa Mental: Bibliotecología, Ética y Humanismo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #f1f5f9;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+        
+        #viewport {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #canvas-container {
+            position: absolute;
+            width: 3000px;
+            height: 3000px;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.85);
+            transform-origin: center center;
+            cursor: grab;
+        }
+
+        svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .node {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 8px 14px;
+            border-radius: 50px;
+            background: white;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+            border: 2px solid;
+            cursor: grab;
+            user-select: none;
+            z-index: 20;
+            transition: box-shadow 0.2s ease, transform 0.2s ease;
+            max-width: 180px;
+            white-space: normal;
+        }
+
+        .node:hover {
+            box-shadow: 0 8px 20px rgba(0,0,0,0.12);
+            z-index: 30;
+            transform: translate(-50%, -50%) scale(1.05);
+        }
+
+        .tier-0 { font-size: 1rem; font-weight: 800; padding: 18px 25px; border-width: 3px; }
+        .tier-1 { font-size: 0.9rem; font-weight: 700; }
+        .tier-2 { font-size: 0.75rem; font-weight: 600; border-radius: 12px; padding: 5px 10px; }
+
+        /* Vista Control Buttons */
+        #controls {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 100;
+        }
+
+        .control-btn {
+            width: 40px;
+            height: 40px;
+            background: white;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            cursor: pointer;
+            font-weight: bold;
+            color: #475569;
+        }
+
+        #info-panel {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            width: 280px;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            z-index: 50;
+            transition: transform 0.3s ease;
+        }
+
+        #info-panel.collapsed {
+            transform: translateX(-300px);
+        }
+
+        #toggle-panel {
+            position: absolute;
+            right: -40px;
+            top: 10px;
+            background: white;
+            width: 35px;
+            height: 35px;
+            border-radius: 0 8px 8px 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 4px 0 10px rgba(0,0,0,0.1);
+        }
+
+        #context-menu {
+            position: absolute;
+            display: none;
+            z-index: 1000;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            overflow: hidden;
+            width: 180px;
+        }
+        
+        .menu-btn {
+            padding: 10px 15px;
+            width: 100%;
+            text-align: left;
+            font-size: 13px;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        .menu-btn:hover { background: #f8fafc; color: #4f46e5; }
+    </style>
+</head>
+<body>
+
+    <!-- Collapsible info panel -->
+    <div id="info-panel" class="p-5">
+        <div id="toggle-panel">ℹ️</div>
+        <h1 class="text-lg font-bold text-slate-800">Bibliotecología</h1>
+        <p class="text-[11px] text-slate-500 mb-4 italic">Ética y Humanismo (Lopera, 2002)</p>
+        
+        <div class="space-y-3 text-[11px]">
+            <div class="p-2 rounded-lg bg-rose-50 border-l-4 border-rose-500">
+                <p class="font-bold text-rose-700">Humanismo</p>
+                <p class="text-slate-600">El hombre como raíz y meta.</p>
+            </div>
+            <div class="p-2 rounded-lg bg-emerald-50 border-l-4 border-emerald-500">
+                <p class="font-bold text-emerald-700">Ética</p>
+                <p class="text-slate-600">Reconocimiento del otro.</p>
+            </div>
+            <div class="p-2 rounded-lg bg-sky-50 border-l-4 border-sky-500">
+                <p class="font-bold text-sky-700">Acción Social</p>
+                <p class="text-slate-600">Gestión para la justicia.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- UI Controls -->
+    <div id="controls">
+        <div class="control-btn" onclick="changeZoom(0.1)" title="Acercar">+</div>
+        <div class="control-btn" onclick="changeZoom(-0.1)" title="Alejar">-</div>
+        <div class="control-btn" onclick="resetView()" title="Centrar vista">🎯</div>
+    </div>
+
+    <div id="viewport">
+        <div id="canvas-container">
+            <svg id="connections"></svg>
+            <div id="nodes-container"></div>
+        </div>
+    </div>
+
+    <div id="context-menu">
+        <div class="bg-indigo-600 text-white text-[10px] px-3 py-1 font-bold">IA GEMINI</div>
+        <button onclick="explainNode()" class="menu-btn">✨ Explicar concepto</button>
+        <button onclick="expandNode()" class="menu-btn">✨ Crear sub-ramas</button>
+    </div>
+
+    <div id="gemini-modal" class="fixed inset-0 z-[2000] hidden bg-black/50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl">
+            <h3 id="modal-title" class="font-bold text-slate-800 mb-2"></h3>
+            <div id="modal-content" class="text-sm text-slate-600 leading-relaxed max-h-60 overflow-y-auto mb-6"></div>
+            <button onclick="closeModal()" class="w-full py-2 bg-indigo-600 text-white rounded-lg text-sm font-bold">Entendido</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas-container');
+        const container = document.getElementById('nodes-container');
+        const svg = document.getElementById('connections');
+        let currentScale = 0.85;
+
+        // Base Coordinates
+        const CX = 1500 + 100;
+        const CY = 1500;
+
+        const mindMapData = [
+            { id: 'root', label: 'Bibliotecología\nÉtica y Humanismo', icon: '🧠', tier: 0, x: CX, y: CY, color: '#1e293b', parent: null },
+            
+            // HUMANISMO
+            { id: 'h_main', label: 'Humanismo', icon: '👤', tier: 1, x: CX, y: CY - 140, color: '#e11d48', parent: 'root' },
+            { id: 'h_1', label: 'Dignidad Humana', icon: '👑', tier: 2, x: CX - 130, y: CY - 200, color: '#fb7185', parent: 'h_main' },
+            { id: 'h_2', label: 'Formación del Espíritu', icon: '✨', tier: 2, x: CX, y: CY - 230, color: '#fb7185', parent: 'h_main' },
+            { id: 'h_3', label: 'El "Hacerse" a sí mismo', icon: '🌱', tier: 2, x: CX + 130, y: CY - 200, color: '#fb7185', parent: 'h_main' },
+
+            // ÉTICA
+            { id: 'e_main', label: 'Ética', icon: '⚖️', tier: 1, x: CX + 220, y: CY, color: '#059669', parent: 'root' },
+            { id: 'e_1', label: 'Reconocimiento del Otro', icon: '🤝', tier: 2, x: CX + 340, y: CY - 60, color: '#34d399', parent: 'e_main' },
+            { id: 'e_2', label: 'Virtudes Profesionales', icon: '⭐', tier: 2, x: CX + 360, y: CY, color: '#34d399', parent: 'e_main' },
+            { id: 'e_3', label: 'Responsabilidad Social', icon: '🌍', tier: 2, x: CX + 340, y: CY + 60, color: '#34d399', parent: 'e_main' },
+
+            // ACCIÓN SOCIAL
+            { id: 'a_main', label: 'Acción Social', icon: '📚', tier: 1, x: CX, y: CY + 140, color: '#0284c7', parent: 'root' },
+            { id: 'a_1', label: 'Justicia y Equidad', icon: '⚖️', tier: 2, x: CX - 130, y: CY + 200, color: '#38bdf8', parent: 'a_main' },
+            { id: 'a_2', label: 'Espacio de Diálogo', icon: '🗣️', tier: 2, x: CX, y: CY + 230, color: '#38bdf8', parent: 'a_main' },
+            { id: 'a_3', label: 'Resistencia Mercantil', icon: '🛡️', tier: 2, x: CX + 130, y: CY + 200, color: '#38bdf8', parent: 'a_main' }
+        ];
+
+        function renderNodes() {
+            container.innerHTML = '';
+            mindMapData.forEach(node => {
+                const el = document.createElement('div');
+                el.className = `node tier-${node.tier}`;
+                el.id = node.id;
+                el.style.left = `${node.x}px`;
+                el.style.top = `${node.y}px`;
+                el.style.borderColor = node.color;
+                
+                // Fixed the syntax error here
+                const formattedLabel = node.label.replace(/\n/g, '<br>');
+                const textColor = (node.tier === 0) ? '#000' : node.color;
+                
+                el.innerHTML = `
+                    <span class="text-lg">${node.icon}</span>
+                    <div style="color:${textColor}">${formattedLabel}</div>
+                `;
+                
+                el.onmousedown = (e) => startDrag(e, node);
+                container.appendChild(el);
+            });
+            drawLines();
+        }
+
+        function drawLines() {
+            svg.innerHTML = '';
+            mindMapData.forEach(child => {
+                if (!child.parent) return;
+                const parent = mindMapData.find(n => n.id === child.parent);
+                if (!parent) return;
+                const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                const dx = child.x - parent.x;
+                const dy = child.y - parent.y;
+                const d = `M ${parent.x} ${parent.y} C ${parent.x + dx*0.5} ${parent.y}, ${parent.x + dx*0.5} ${child.y}, ${child.x} ${child.y}`;
+                path.setAttribute('d', d);
+                path.setAttribute('stroke', child.color);
+                path.setAttribute('stroke-width', (child.tier === 1) ? 4 : 2);
+                path.setAttribute('fill', 'none');
+                path.setAttribute('opacity', '0.5');
+                svg.appendChild(path);
+            });
+        }
+
+        let draggedNodeData = null;
+        let isDragging = false;
+
+        function startDrag(e, node) {
+            isDragging = false;
+            draggedNodeData = node;
+            const sX = e.clientX;
+            const sY = e.clientY;
+            const oX = node.x;
+            const oY = node.y;
+
+            const onMove = (me) => {
+                isDragging = true;
+                node.x = oX + (me.clientX - sX) / currentScale;
+                node.y = oY + (me.clientY - sY) / currentScale;
+                
+                const el = document.getElementById(node.id);
+                if (el) {
+                    el.style.left = `${node.x}px`;
+                    el.style.top = `${node.y}px`;
+                }
+                drawLines();
+            };
+
+            const onUp = (ue) => {
+                if (!isDragging) { 
+                    activeNodeData = node;
+                    showContextMenu(ue.clientX, ue.clientY);
+                }
+                document.removeEventListener('mousemove', onMove);
+                document.removeEventListener('mouseup', onUp);
+            };
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        }
+
+        function changeZoom(delta) {
+            currentScale = Math.max(0.3, Math.min(2, currentScale + delta));
+            canvas.style.transform = `translate(-50%, -50%) scale(${currentScale})`;
+        }
+
+        function resetView() {
+            currentScale = 0.85;
+            canvas.style.transform = `translate(-50%, -50%) scale(${currentScale})`;
+        }
+
+        const ctxMenu = document.getElementById('context-menu');
+        let activeNodeData = null;
+
+        function showContextMenu(x, y) {
+            ctxMenu.style.display = 'block';
+            ctxMenu.style.left = `${x}px`;
+            ctxMenu.style.top = `${y}px`;
+        }
+
+        // --- GEMINI API INTEGRATION ---
+        const apiKey = ""; 
+
+        async function retryFetch(url, options, maxRetries = 5) {
+            let delay = 1000;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.ok) return await response.json();
+                } catch (e) {}
+                await new Promise(res => setTimeout(res, delay));
+                delay *= 2;
+            }
+            throw new Error("API failure");
+        }
+
+        async function explainNode() {
+            if (!activeNodeData) return;
+            const label = activeNodeData.label.replace(/\n/g, ' ');
+            ctxMenu.style.display = 'none';
+            showModal("✨ Consultando...", "Gemini está analizando el concepto...");
+            
+            try {
+                const data = await retryFetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: `Explica brevemente "${label}" en bibliotecología ética. 3 líneas máx.` }] }]
+                    })
+                });
+                const text = data.candidates?.[0]?.content?.parts?.[0]?.text || "Sin respuesta.";
+                showModal(label, text);
+            } catch (e) {
+                showModal("Error", "Error de conexión con la IA.");
+            }
+        }
+
+        async function expandNode() {
+            if (!activeNodeData) return;
+            const label = activeNodeData.label.replace(/\n/g, ' ');
+            ctxMenu.style.display = 'none';
+            showModal("✨ Expandiendo...", "Generando sub-ramas sugeridas...");
+            
+            try {
+                const prompt = `Genera un JSON con 2 sub-conceptos para "${label}" en bibliotecología ética. JSON: {ramas: [{label: string, icon: string}]}`;
+                const data = await retryFetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }],
+                        generationConfig: {
+                            responseMimeType: "application/json",
+                            responseSchema: {
+                                type: "OBJECT",
+                                properties: {
+                                    ramas: {
+                                        type: "ARRAY",
+                                        items: {
+                                            type: "OBJECT",
+                                            properties: {
+                                                label: { type: "STRING" },
+                                                icon: { type: "STRING" }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    })
+                });
+
+                const result = JSON.parse(data.candidates[0].content.parts[0].text);
+                result.ramas.forEach((rama, index) => {
+                    const offset = (index === 0 ? -120 : 120);
+                    mindMapData.push({
+                        id: `gen_${Date.now()}_${index}`,
+                        label: rama.label,
+                        icon: rama.icon || '🔹',
+                        tier: 2,
+                        x: activeNodeData.x + offset,
+                        y: activeNodeData.y + 100,
+                        color: activeNodeData.color,
+                        parent: activeNodeData.id
+                    });
+                });
+                closeModal();
+                renderNodes();
+            } catch (e) {
+                showModal("Error", "No se pudieron generar las ramas.");
+            }
+        }
+
+        function showModal(t, c) {
+            document.getElementById('modal-title').innerText = t;
+            document.getElementById('modal-content').innerText = c;
+            document.getElementById('gemini-modal').classList.remove('hidden');
+        }
+        function closeModal() { document.getElementById('gemini-modal').classList.add('hidden'); }
+
+        document.getElementById('toggle-panel').onclick = () => document.getElementById('info-panel').classList.toggle('collapsed');
+        document.addEventListener('mousedown', (e) => { 
+            if(!e.target.closest('.node') && !e.target.closest('#context-menu')) ctxMenu.style.display = 'none'; 
+        });
+
+        renderNodes();
+    </script>
+</body>
+</html>
